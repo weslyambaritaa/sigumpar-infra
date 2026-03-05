@@ -1,0 +1,98 @@
+version: '3.8'
+
+services:
+  # ==================================================
+  # 1. DATABASE & KEYCLOAK (INFRASTRUKTUR)
+  # ==================================================
+  db-auth:
+    image: postgres:15-alpine
+    container_name: db-auth-sigumpar
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    networks:
+      - sigumpar-network
+
+  db-keycloak:
+    image: postgres:15-alpine
+    container_name: db-keycloak-sigumpar
+    environment:
+      POSTGRES_DB: keycloak_db
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak_password
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    networks:
+      - sigumpar-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.0
+    container_name: keycloak-sigumpar
+    command: start-dev 
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db-keycloak:5432/keycloak_db
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak_password
+      KEYCLOAK_ADMIN: admin 
+      KEYCLOAK_ADMIN_PASSWORD: admin 
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db-keycloak
+    networks:
+      - sigumpar-network
+
+  # ==================================================
+  # 2. APLIKASI (SERVICES)
+  # ==================================================
+  
+  # Pusat Data (Backend API)
+  auth-model:
+    build:
+      context: ./web-model/auth-model-service
+    container_name: auth-model-service
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./web-model/auth-model-service:/var/www
+    environment:
+      - DB_HOST=db-auth
+      - DB_PORT=5432
+      - DB_DATABASE=auth_db
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=postgres
+    command: php artisan serve --host=0.0.0.0 --port=8000
+    depends_on:
+      - db-auth
+    networks:
+      - sigumpar-network
+
+  # Gateway (Frontend React + Laravel)
+  auth-app:
+    build:
+      context: ./web-app/auth-app-service
+    container_name: auth-app-service
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./web-app/auth-app-service:/var/www
+    command: sh -c "npm run dev & php artisan serve --host=0.0.0.0 --port=8000"
+    depends_on:
+      - auth-model
+      - keycloak
+    networks:
+      - sigumpar-network
+
+volumes:
+  auth-db-data:
+  keycloak-db-data:
+
+networks:
+  sigumpar-network:
+    driver: bridge
