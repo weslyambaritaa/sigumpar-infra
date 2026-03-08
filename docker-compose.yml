@@ -40,7 +40,12 @@ services:
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: keycloak_password
       KEYCLOAK_ADMIN: admin 
-      KEYCLOAK_ADMIN_PASSWORD: admin 
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      # --- PERBAIKAN DI SINI ---
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_HTTPS: "false"
+      # -------------------------
     ports:
       - "8080:8080"
     depends_on:
@@ -53,36 +58,46 @@ services:
   # ==================================================
   
   # Pusat Data (Backend API)
+  # Gateway (Frontend React + Laravel)
   auth-model:
     build:
-      context: ./web-model/auth-model-service
+      context: ../web-model/auth-model-service
+      dockerfile: Dockerfile
     container_name: auth-model-service
+    working_dir: /var/www
     ports:
       - "8001:8000"
     volumes:
-      - ./web-model/auth-model-service:/var/www
+      - ../web-model/auth-model-service:/var/www
+    extra_hosts:
+      - "localhost:host-gateway"
     environment:
       - DB_HOST=db-auth
       - DB_PORT=5432
       - DB_DATABASE=auth_db
       - DB_USERNAME=postgres
       - DB_PASSWORD=postgres
+    tty: true
     command: php artisan serve --host=0.0.0.0 --port=8000
     depends_on:
       - db-auth
     networks:
       - sigumpar-network
 
-  # Gateway (Frontend React + Laravel)
   auth-app:
     build:
-      context: ./web-app/auth-app-service
+      context: ../web-app/auth-app-service
+      dockerfile: Dockerfile
     container_name: auth-app-service
+    working_dir: /var/www
     ports:
       - "8000:8000"
     volumes:
-      - ./web-app/auth-app-service:/var/www
-    command: sh -c "npm run dev & php artisan serve --host=0.0.0.0 --port=8000"
+      - ../web-app/auth-app-service:/var/www
+    extra_hosts:
+      - "localhost:host-gateway"
+    tty: true
+    command: php artisan serve --host=0.0.0.0 --port=8000
     depends_on:
       - auth-model
       - keycloak
